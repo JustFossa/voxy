@@ -17,7 +17,7 @@ public class WorldConversionFactory {
     private static final boolean LITHIUM_INSTALLED = FabricLoader.getInstance().isModLoaded("lithium");
 
     private static final class Cache {
-        private final int[] biomeCache = new int[4*4*4];
+        private int[] biomeCache = new int[4*4*4];
         private final WeakHashMap<Mapper, Reference2IntOpenHashMap<BlockState>> localMapping = new WeakHashMap<>();
         private int[] paletteCache = new int[1024];
         private final long[] zoomCellCache = new long[5*5*5];
@@ -142,7 +142,17 @@ public class WorldConversionFactory {
             pcc = Math.max(0,pcc-1);
         }
 
-        {
+        var blockBiomes = biomeContainer instanceof PalettedContainer<Holder<Biome>> container
+                && container.data.storage.getSize() == 4096 ? container.data : null;
+        if (blockBiomes != null) {
+            int size = blockBiomes.palette.getSize();
+            if (biomes.length < size) {
+                biomes = cache.biomeCache = new int[size];
+            }
+            for (int i = 0; i < size; i++) {
+                biomes[i] = stateMapper.getIdForBiome(blockBiomes.palette.valueFor(i));
+            }
+        } else {
             int i = 0;
             int inital = -1;
             for (int y = 0; y < 4; y++) {
@@ -188,7 +198,8 @@ public class WorldConversionFactory {
 
                 byte light = lightSupplier.supply(i&0xF, (i>>8)&0xF, (i>>4)&0xF);
                 nonZeroCnt += (bId != 0)?1:0;
-                data[i] = Mapper.composeMappingId(light, bId, biomes[Integer.compress(i,0b1100_1100_1100)]);
+                int biomeIndex = blockBiomes == null ? Integer.compress(i,0b1100_1100_1100) : blockBiomes.storage.get(i);
+                data[i] = Mapper.composeMappingId(light, bId, biomes[biomeIndex]);
             }
         } else {
             if (!(blockContainer.data.storage instanceof ZeroBitStorage)) {
@@ -203,7 +214,8 @@ public class WorldConversionFactory {
                 nonZeroCnt = 4096;
                 for (int i = 0; i <= 0xFFF; i++) {
                     byte light = lightSupplier.supply(i&0xF, (i>>8)&0xF, (i>>4)&0xF);
-                    data[i] = Mapper.composeMappingId(light, bId, biomes[Integer.compress(i,0b1100_1100_1100)]);
+                    int biomeIndex = blockBiomes == null ? Integer.compress(i,0b1100_1100_1100) : blockBiomes.storage.get(i);
+                    data[i] = Mapper.composeMappingId(light, bId, biomes[biomeIndex]);
                 }
             }
         }
